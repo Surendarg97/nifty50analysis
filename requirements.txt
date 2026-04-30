@@ -1,0 +1,8 @@
+pandas>=2.2.0
+numpy>=2.0.0
+streamlit>=1.40.0
+streamlit-autorefresh>=1.0.1
+upstox-python-sdk==2.22.0
+requests>=2.32.0
+websocket-client>=1.8.0
+plotly>=5.24.0
