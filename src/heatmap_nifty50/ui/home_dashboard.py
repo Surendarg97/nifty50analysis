@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from heatmap_nifty50.app_state import get_token
+from heatmap_nifty50.services.auth import auth_service
 from heatmap_nifty50.services.market_brief import build_market_brief
 
 
@@ -10,12 +12,44 @@ def _metric_box(title: str, value: str, delta: str | None = None) -> None:
     st.metric(title, value, delta=delta)
 
 
+def _handle_logout_query() -> None:
+    if st.query_params.get("logout"):
+        auth_service.logout()
+        st.query_params.clear()
+        st.session_state.page = "login"
+        st.rerun()
+
+
+def _logout_on_refresh_script() -> None:
+    components.html(
+        """
+        <script>
+        const navEntries = performance.getEntriesByType('navigation');
+        const navType = navEntries.length > 0 ? navEntries[0].type : performance.navigation.type;
+        if (navType === 'reload' || navType === 1) {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('logout') !== '1') {
+                params.set('logout', '1');
+                window.location.replace(window.location.pathname + '?' + params.toString());
+            }
+        }
+        </script>
+        """,
+        height=0,
+        scrolling=False,
+    )
+
+
 def render_home_dashboard() -> None:
     st.set_page_config(
         page_title="Market Workspace",
         page_icon=None,
         layout="wide",
+        initial_sidebar_state="expanded",
     )
+    _handle_logout_query()
+    _logout_on_refresh_script()
+    auth_service.require_auth()
     st.markdown(
         """
         <style>
@@ -57,8 +91,21 @@ def render_home_dashboard() -> None:
     )
 
     with st.sidebar:
-        access_token = get_token()
+        st.markdown("### Workspace")
+        if st.button("Home", use_container_width=True):
+            st.session_state.page = "dashboard"
+            st.rerun()
+        if st.button("NIFTY 50 Contribution", use_container_width=True):
+            st.session_state.page = "contribution"
+            st.rerun()
+        st.markdown("---")
+        access_token = get_token(show_input=True)
         st.caption("This home page is the launchpad for analytics modules.")
+        st.markdown("---")
+        if st.button("Logout", use_container_width=True):
+            auth_service.logout()
+            st.session_state.page = "login"
+            st.rerun()
 
     st.markdown(
         """
@@ -79,7 +126,8 @@ def render_home_dashboard() -> None:
         st.subheader("Modules")
         st.write("Use this page as the entry point. Each workflow should live as its own page and be reachable from here.")
         if st.button("Open NIFTY 50 Contribution Monitor", use_container_width=True, type="primary"):
-            st.switch_page("pages/01_NIFTY50_Contribution.py")
+            st.session_state.page = "contribution"
+            st.rerun()
     with reserved_col:
         st.subheader("Pipeline")
         st.info("Reserved for upcoming pages: strategy lab, alerts, options view, execution checklist, and journal.")

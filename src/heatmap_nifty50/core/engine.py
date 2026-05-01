@@ -7,7 +7,6 @@ import ssl
 import threading
 import time
 import uuid
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -20,15 +19,17 @@ import websocket
 from google.protobuf import json_format
 from upstox_client.feeder.proto import MarketDataFeedV3_pb2
 
-
-DEFAULT_WEIGHTS_PATH = "nifty50_weights.csv"
-DEFAULT_INSTRUMENT_MAP_PATH = "instrument_map.json"
-AUTHORIZE_URL_V3 = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
-INSTRUMENT_MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
-NIFTY50_INDEX_KEY = "NSE_INDEX|Nifty 50"
-BASE_DIR = Path(__file__).resolve().parent
-LOG_DIR = BASE_DIR / "logs"
-ENGINE_LOG_PATH = LOG_DIR / "engine.log"
+from heatmap_nifty50.config import (
+    AUTHORIZE_URL_V3,
+    ENGINE_LOG_PATH,
+    INSTRUMENT_MAP_PATH,
+    LOG_DIR,
+    NIFTY50_INDEX_KEY,
+    WEIGHTS_PATH,
+    WS_ORIGIN,
+)
+from heatmap_nifty50.interfaces import IEngine
+from heatmap_nifty50.models import EngineStatus
 
 
 def _build_logger() -> logging.Logger:
@@ -53,23 +54,12 @@ def _build_logger() -> logging.Logger:
 LOGGER = _build_logger()
 
 
-@dataclass
-class EngineStatus:
-    running: bool
-    connected: bool
-    subscribed_count: int
-    last_tick_at: Optional[str]
-    last_error: Optional[str]
-    next_retry_at: Optional[str]
-    reconnect_attempts: int
-
-
-class UpstoxNiftyContributionEngine:
+class UpstoxNiftyContributionEngine(IEngine):
     def __init__(
         self,
         access_token: Optional[str] = None,
-        weights_path: str = DEFAULT_WEIGHTS_PATH,
-        instrument_map_path: str = DEFAULT_INSTRUMENT_MAP_PATH,
+        weights_path: str = str(WEIGHTS_PATH),
+        instrument_map_path: str = str(INSTRUMENT_MAP_PATH),
         mode: str = "full",
         reconnect_interval: int = 30,
         max_reconnect_interval: int = 300,
@@ -405,9 +395,15 @@ class UpstoxNiftyContributionEngine:
             on_message=on_message,
             on_error=on_error,
             on_close=on_close,
+            header=[
+                f"Origin: {WS_ORIGIN}",
+                "User-Agent: Python websocket-client",
+                "Accept: application/json",
+            ],
         )
         self._ws_app = ws_app
-        LOGGER.info("Connecting to authorized Upstox websocket URL")
+        LOGGER.info("Connecting to authorized Upstox websocket URL: %s", websocket_url)
+        LOGGER.info("Using websocket Origin header: %s", WS_ORIGIN)
         ws_app.run_forever(
             sslopt={
                 "cert_reqs": ssl.CERT_REQUIRED,
@@ -423,8 +419,12 @@ class UpstoxNiftyContributionEngine:
         headers = {
             "Authorization": f"Bearer {self.access_token}",
             "Accept": "application/json",
+            "User-Agent": "Python requests/urllib3",
+            "Origin": WS_ORIGIN,
+            "Content-Type": "application/json",
         }
         LOGGER.info("Requesting Upstox Market Data Feed Authorize V3 URL")
+        LOGGER.debug("Authorize request headers: %s", {k: v for k, v in headers.items() if k != "Authorization"})
         response = requests.get(AUTHORIZE_URL_V3, headers=headers, timeout=15)
         if response.status_code != 200:
             body = response.text[:500]

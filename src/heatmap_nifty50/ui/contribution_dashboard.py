@@ -3,19 +3,18 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from streamlit_autorefresh import st_autorefresh
 
 from heatmap_nifty50.app_state import (
-    APP_LOG_PATH,
-    BASE_DIR,
-    DEFAULT_REFRESH_SECONDS,
-    LOG_DIR,
     LOGGER,
     get_engine,
     get_token,
     read_recent_log_lines,
     reset_engine,
 )
+from heatmap_nifty50.services.auth import auth_service
+from heatmap_nifty50.config import APP_LOG_PATH, BASE_DIR, DEFAULT_REFRESH_SECONDS, LOG_DIR
 from heatmap_nifty50.ui.reference_chart import render_reference_chart
 
 
@@ -55,6 +54,34 @@ def _pct_delta(value: object) -> str | None:
 
 def _format_timestamp(value: str | None) -> str:
     return value.replace("T", " ") if value else "-"
+
+
+def _handle_logout_query() -> None:
+    if st.query_params.get("logout"):
+        auth_service.logout()
+        st.query_params.clear()
+        st.session_state.page = "login"
+        st.rerun()
+
+
+def _logout_on_refresh_script() -> None:
+    components.html(
+        """
+        <script>
+        const navEntries = performance.getEntriesByType('navigation');
+        const navType = navEntries.length > 0 ? navEntries[0].type : performance.navigation.type;
+        if (navType === 'reload' || navType === 1) {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('logout') !== '1') {
+                params.set('logout', '1');
+                window.location.replace(window.location.pathname + '?' + params.toString());
+            }
+        }
+        </script>
+        """,
+        height=0,
+        scrolling=False,
+    )
 
 
 def _color_value(value: object) -> str:
@@ -265,7 +292,11 @@ def render_contribution_dashboard() -> None:
         page_title="NIFTY 50 Contribution Monitor",
         page_icon=None,
         layout="wide",
+        initial_sidebar_state="expanded",
     )
+    _handle_logout_query()
+    _logout_on_refresh_script()
+    auth_service.require_auth()
     st.markdown(
         """
         <style>
@@ -280,7 +311,17 @@ def render_contribution_dashboard() -> None:
         if "stream_enabled" not in st.session_state:
             st.session_state["stream_enabled"] = False
 
-        access_token = get_token()
+        st.markdown("### Navigation")
+        if st.button("Home", use_container_width=True):
+            st.session_state.page = "dashboard"
+            st.rerun()
+        if st.button("Logout", use_container_width=True):
+            auth_service.logout()
+            st.session_state.page = "login"
+            st.rerun()
+
+        st.markdown("---")
+        access_token = get_token(show_input=False)
         mode = st.selectbox("Feed mode", ["full", "ltpc"], index=0)
         refresh_seconds = int(
             st.number_input("Refresh seconds", min_value=10, max_value=300, value=DEFAULT_REFRESH_SECONDS)
@@ -301,7 +342,8 @@ def render_contribution_dashboard() -> None:
             reset_engine()
             st.rerun()
         if st.button("Back to Home", use_container_width=True):
-            st.switch_page("app.py")
+            st.session_state.page = "dashboard"
+            st.rerun()
         st.caption(f"Logs: {LOG_DIR}")
 
     try:

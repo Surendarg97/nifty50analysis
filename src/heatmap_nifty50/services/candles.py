@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Dict, Tuple
 from urllib.parse import quote
@@ -8,17 +7,10 @@ from urllib.parse import quote
 import pandas as pd
 import requests
 
+from heatmap_nifty50.interfaces import ICandleClient
+from heatmap_nifty50.models import Timeframe
 
 HISTORICAL_CANDLE_URL = "https://api.upstox.com/v3/historical-candle"
-
-
-@dataclass(frozen=True)
-class Timeframe:
-    label: str
-    unit: str
-    interval: int
-    lookback_days: int
-
 
 TIMEFRAMES: Dict[str, Timeframe] = {
     "5m": Timeframe("5m", "minutes", 5, 7),
@@ -30,7 +22,7 @@ TIMEFRAMES: Dict[str, Timeframe] = {
 }
 
 
-class UpstoxCandleClient:
+class UpstoxCandleClient(ICandleClient):
     def __init__(self, access_token: str, timeout: int = 20) -> None:
         self.access_token = access_token
         self.timeout = timeout

@@ -8,19 +8,10 @@ from pathlib import Path
 
 import streamlit as st
 
-from engine import UpstoxNiftyContributionEngine
+from heatmap_nifty50.config import APP_LOG_PATH, INSTRUMENT_MAP_PATH, LOG_DIR, TOKEN_FILE_PATH, WEIGHTS_PATH
+from heatmap_nifty50.database import db
+from heatmap_nifty50.engine import UpstoxNiftyContributionEngine
 
-
-BASE_DIR = Path(__file__).resolve().parents[3]
-SRC_DIR = BASE_DIR / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
-
-WEIGHTS_PATH = BASE_DIR / "heatmap_nifty50/nifty50_weights.csv"
-INSTRUMENT_MAP_PATH = BASE_DIR / "heatmap_nifty50/instrument_map.json"
-TOKEN_FILE_PATH = BASE_DIR / "heatmap_nifty50/upstox_token.txt"
-LOG_DIR = BASE_DIR / "heatmap_nifty50/logs"
-APP_LOG_PATH = LOG_DIR / "app.log"
 DEFAULT_REFRESH_SECONDS = 60
 
 
@@ -44,20 +35,31 @@ def build_logger() -> logging.Logger:
 LOGGER = build_logger()
 
 
-def get_token() -> str:
+def get_token(show_input: bool = True) -> str:
     env_token = os.getenv("UPSTOX_ACCESS_TOKEN", "")
+    stored_token = db.load_access_token() or ""
     file_token = ""
     if TOKEN_FILE_PATH.exists():
         file_token = TOKEN_FILE_PATH.read_text(encoding="utf-8").strip()
 
+    effective_token = env_token or stored_token or file_token
     if "access_token" not in st.session_state:
-        st.session_state["access_token"] = env_token or file_token
+        st.session_state["access_token"] = effective_token
 
-    return st.sidebar.text_input(
-        "Upstox access token",
-        type="password",
-        key="access_token",
-    ).strip()
+    if show_input:
+        token_value = st.sidebar.text_input(
+            "Upstox access token",
+            value=st.session_state.get("access_token", ""),
+            type="password",
+            key="access_token",
+        ).strip()
+    else:
+        token_value = st.session_state.get("access_token", effective_token)
+
+    if token_value and token_value != stored_token:
+        db.save_access_token(token_value)
+
+    return token_value
 
 
 def read_recent_log_lines(path: Path, max_lines: int = 80) -> str:

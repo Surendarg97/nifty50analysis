@@ -7,11 +7,11 @@ Streamlit multipage application for NIFTY 50 trading analytics. The workspace no
 `app.py`  
 Main Streamlit home page. It acts as the workspace entry point, shows the NIFTY trade brief, and provides navigation to dedicated analytics pages.
 
-`pages/01_NIFTY50_Contribution.py`  
-Dedicated page for the live NIFTY 50 contribution monitor.
+`src/heatmap_nifty50/ui/contribution_dashboard.py`  
+Contribution page renderer for the live NIFTY 50 contribution monitor.
 
-`engine.py`  
-Runs the Upstox websocket client in a background thread. It first calls Upstox Market Data Feed Authorize V3 to get the one-time websocket URL, subscribes to `instrument_key` values from `instrument_map.json`, extracts LTP and previous close, calculates stock-level contribution, tracks momentum, and writes engine logs to `logs/engine.log`.
+`src/heatmap_nifty50/engine.py`  
+Runs the Upstox websocket client in a background thread. It first calls Upstox Market Data Feed Authorize V3 to get the one-time websocket URL, subscribes to `instrument_key` values from `data/instrument_map.json`, extracts LTP and previous close, calculates stock-level contribution, tracks momentum, and writes engine logs to `logs/engine.log`.
 
 `src/heatmap_nifty50/app_state.py`  
 Shared app constants, token handling, engine lifecycle helpers, and log helpers used across pages.
@@ -31,10 +31,10 @@ Generates the home-page trade brief. It resolves the current NIFTY futures contr
 `src/heatmap_nifty50/ui/reference_chart.py`  
 Reusable Streamlit chart panel. It renders the NIFTY spot/future selector, timeframe selector, and Plotly candlestick plus volume chart.
 
-`nifty50_weights.csv`  
+`data/nifty50_weights.csv`  
 Sample NIFTY 50 symbol, weight, and sector file. Update this file when NIFTY 50 constituents or weights change.
 
-`instrument_map.json`  
+`data/instrument_map.json`  
 Maps Upstox `instrument_key` to trading symbol. Example format:
 
 ```json
@@ -58,6 +58,12 @@ Install dependencies:
 
 ```powershell
 pip install -r requirements.txt
+```
+
+For local package development, install the package in editable mode:
+
+```powershell
+python -m pip install -e .
 ```
 
 Start the dashboard:
